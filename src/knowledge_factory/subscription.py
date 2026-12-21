@@ -77,7 +77,7 @@ def _codex_home(work: Path, model: str, mcp: dict | None) -> Path:
     lines = [f"{k} = {json.dumps(mine[k])}" for k in ("model", "model_reasoning_effort") if k in mine and not model]
     for name, srv in (mcp or {}).items():
         lines += [f"[mcp_servers.{name}]", f"command = {json.dumps(srv['command'])}", f"args = {json.dumps(srv['args'])}",
-                  "tool_timeout_sec = 600", f"[mcp_servers.{name}.env]",
+                  "tool_timeout_sec = 600", 'default_tools_approval_mode = "approve"', f"[mcp_servers.{name}.env]",
                   *[f"{json.dumps(k)} = {json.dumps(v)}" for k, v in srv.get("env", {}).items()]]
     (home / "config.toml").write_text("\n".join(lines) + "\n")
     return home
