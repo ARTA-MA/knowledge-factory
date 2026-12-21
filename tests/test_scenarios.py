@@ -316,3 +316,51 @@ def test_a_curator_stuck_on_a_refused_write_is_stopped_and_the_night_still_finis
     t = tools(ls)
     t["review_signals"].invoke({})
     assert [write(t, bad["path"], bad["content"], ["t-1"])[:10] for _ in range(4)][-1] == "Refused 3 "
+
+
+@pytest.mark.parametrize(
+    ("quota", "sample_rate", "progress"),
+    [(0, None, "Sent 0 of 3"), (1, None, "Sent 1 of 3"), (1, 0.4, "Processed 2 of 3")],
+)
+def test_import_can_resume_after_the_monthly_trace_limit(monkeypatch, tmp_path, capsys, quota, sample_rate, progress):
+    import langsmith
+    from langsmith.utils import LangSmithRateLimitError
+
+    from knowledge_factory import cli, importer
+
+    monkeypatch.setattr(importer, "ROOT", tmp_path)
+    project = tmp_path / "demo"
+    project.mkdir()
+    (project / "session.jsonl").write_text("".join(
+        json.dumps({"type": "user", "timestamp": "2026-01-01T10:00:00Z", "message": {"content": text}}) + "\n"
+        for text in ("one", "two", "three")
+    ))
+    stored = {}
+
+    class Client:
+        tracing_sample_rate = sample_rate
+
+        def __init__(self, **kwargs):
+            pass
+
+        def create_run(self, *, id, inputs, **kwargs):
+            if sample_rate is not None and inputs["messages"][0]["content"] == "two":
+                return  # the SDK can skip a sampled-out trace without raising
+            if id not in stored and len(stored) == quota:
+                raise LangSmithRateLimitError("429: Monthly unique traces usage limit exceeded")
+            stored[id] = inputs
+
+    monkeypatch.setattr(langsmith, "Client", Client)
+    command = ["import", "claude", "--person", "demo", "--send"]
+    assert cli.main(command) != 0
+    line, = capsys.readouterr().err.splitlines()
+    assert line.startswith(progress) and "monthly" in line and "missing" in line
+    assert ("sampling" in line) == (sample_rate is not None)
+    assert len(stored) == quota
+
+    quota = 3
+    assert cli.main(command) == 0
+    result = "sent 3 traces" if sample_rate is None else "processed 3 messages"
+    assert result in capsys.readouterr().out
+    expected = ["one", "two", "three"] if sample_rate is None else ["one", "three"]
+    assert [inputs["messages"][0]["content"] for inputs in stored.values()] == expected

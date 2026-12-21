@@ -116,19 +116,27 @@ def sessions(days: int, folder: str | None = None, root: Path | None = None, age
 
 
 def send(client, project: str, person: str, items: list[dict], agent: str = "claude-code") -> int:
+    """Return the number processed before reaching the end or the monthly trace quota."""
+    from langsmith.utils import LangSmithRateLimitError
+
     seen: dict[str, int] = {}
-    for t in items:
+    for sent, t in enumerate(items):
         start = datetime.fromisoformat(t["time"].replace("Z", "+00:00")) if t["time"] else datetime.now(timezone.utc)
         key = f"{project}/{t['session']}/{t['time']}"
         n = seen[key] = seen.get(key, -1) + 1  # resumed chats write many messages with one timestamp
-        client.create_run(
-            id=uuid.uuid5(uuid.NAMESPACE_URL, key + (f"/{n}" if n else "")), name=agent, run_type="chain",
-            project_name=project, start_time=start, end_time=start + timedelta(seconds=1),
-            inputs={"messages": [{"role": "user", "content": t["request"]}]},
-            outputs={"messages": [{"role": "assistant", "content": "\n\n".join(t["replies"]), "tool_calls": t["calls"]}]},
-            extra={"metadata": {"thread_id": t["session"], "user": person, "ls_integration": agent,
-                                "folder": t["folder"], "cwd": t.get("cwd", ""), "kf_tokens": t["tokens"],
-                                "imported": True}})
+        try:
+            client.create_run(
+                id=uuid.uuid5(uuid.NAMESPACE_URL, key + (f"/{n}" if n else "")), name=agent, run_type="chain",
+                project_name=project, start_time=start, end_time=start + timedelta(seconds=1),
+                inputs={"messages": [{"role": "user", "content": t["request"]}]},
+                outputs={"messages": [{"role": "assistant", "content": "\n\n".join(t["replies"]), "tool_calls": t["calls"]}]},
+                extra={"metadata": {"thread_id": t["session"], "user": person, "ls_integration": agent,
+                                    "folder": t["folder"], "cwd": t.get("cwd", ""), "kf_tokens": t["tokens"],
+                                    "imported": True}})
+        except LangSmithRateLimitError as e:
+            if "monthly unique traces usage limit exceeded" in str(e).lower():
+                return sent
+            raise
     if hasattr(client, "flush"):  # uploads are queued in the background; send them before returning
         client.flush()
     return len(items)

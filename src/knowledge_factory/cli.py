@@ -147,11 +147,20 @@ def cmd_import(a) -> int:
         return 0
     from langsmith import Client
 
-    client = Client()
+    client = Client(auto_batch_tracing=False)  # observe quota errors before moving to the next message
     project = a.project or ("codex" if a.agent == "codex" else "claude-code")
     n = importer.send(client, project, who, items, agent="codex" if a.agent == "codex" else "claude-code")
-    client.flush() if hasattr(client, "flush") else None
-    print(f"sent {n} traces to {project}")
+    sampled = client.tracing_sample_rate is not None and client.tracing_sample_rate < 1
+    if n < len(items):
+        action = "Processed" if sampled else "Sent"
+        note = " (trace sampling is enabled)" if sampled else ""
+        print(f"{action} {n} of {len(items)} messages{note} before hitting the LangSmith monthly trace limit. "
+              "Run the same command again later to add only the missing messages.", file=sys.stderr)
+        return 1
+    if sampled:
+        print(f"processed {n} messages for {project} (trace sampling is enabled)")
+    else:
+        print(f"sent {n} traces to {project}")
     return 0
 
 
