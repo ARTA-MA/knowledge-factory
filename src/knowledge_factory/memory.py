@@ -109,7 +109,6 @@ class Record(BaseModel):
 
 
 def _apply(mem: Memory, data: dict, rec: Record, level: str) -> dict:
-    old = {json.dumps(i, sort_keys=True): i["id"] for i in data["facts"] + data["episodes"]}
     facts = [{"id": _id("f-", f.model_dump()), **f.model_dump()} for f in rec.facts][-MAX_ITEMS:]
     room = MAX_ITEMS - len(facts)
     episodes = [{"id": _id("e-", e.model_dump()), **e.model_dump()} for e in rec.episodes][-room:] if room > 0 else []
@@ -135,10 +134,10 @@ def dream_whole(mem: Memory, model, level: str, data: dict, callbacks=()) -> dic
               + notes + "\n\nReply with the whole updated memory as JSON only, in this shape: "
               + json.dumps(Record.model_json_schema()))
     reply = str(model.invoke(prompt, config={"callbacks": list(callbacks)}).content)
-    m = re.search(r"\{.*\}", reply, re.S)
+    m = re.search(r"\{.*\}", reply, re.DOTALL)
     try:
         rec = Record.model_validate_json(m.group(0)) if m else None
-    except Exception:
+    except Exception:  # noqa: BLE001 - preserve memory on any record validation failure
         rec = None
     if rec is None:
         return {"level": level, "changed": False, "error": "the reply was not a valid memory record; kept as is"}
@@ -180,7 +179,7 @@ def dream(mem: Memory, model, level: str, manager=None, callbacks=()) -> dict:
     try:  # an update is a delete plus an insert, which small local models handle reliably
         kept = make(model, schemas=[Fact, Episode], instructions=instructions + FACTS, enable_inserts=True,
                     enable_updates=False, enable_deletes=True).invoke({"messages": msgs, "existing": existing})
-    except Exception as e:  # keep everything, notes included, for the next night
+    except Exception as e:  # noqa: BLE001 - keep all notes if the model or extractor fails
         return {"level": level, "changed": False, "error": str(e)[:200]}
     facts, episodes = [], []
     for mid, value in kept:

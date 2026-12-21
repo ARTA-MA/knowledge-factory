@@ -37,7 +37,7 @@ def _run(cmd: list[str], dry: bool, log: list[str]) -> bool:
     log.append("$ " + " ".join(cmd))
     if dry:
         return True
-    done = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    done = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
     if done.returncode != 0:
         tail = (done.stderr or done.stdout).strip().splitlines()
         log.append(f"  (failed: {tail[-1][:200] if tail else 'no output'})")
@@ -154,9 +154,9 @@ def nightly(dry: bool, log: list[str], hour: int = 3, minute: int = 17) -> None:
         line = f"{minute} {hour} * * * {kf} run >> {out} 2>&1"
         log.append(f"cron: {line}")
         if not dry:
-            cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
+            cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True, check=False).stdout
             keep = "".join(ln + "\n" for ln in cur.splitlines() if f"{kf} run" not in ln)
-            subprocess.run(["crontab", "-"], input=keep + line + "\n", text=True)
+            subprocess.run(["crontab", "-"], input=keep + line + "\n", text=True, check=False)
 
 
 def setup(email: str, key: str, endpoint: str = "https://api.smith.langchain.com", company: str = "",

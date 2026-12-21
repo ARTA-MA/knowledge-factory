@@ -5,8 +5,8 @@ and every result is evidence carrying the connector's access label.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from contextlib import asynccontextmanager
-from typing import Callable
 
 MAX_RESULT = 8000  # characters of one result the curator reads
 
@@ -17,14 +17,19 @@ async def session(cfg: dict):
     from mcp import ClientSession
 
     if cfg.get("url"):
-        from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
+        from mcp.client.streamable_http import (
+            create_mcp_http_client,
+            streamable_http_client,
+        )
 
         headers = {"Authorization": f"Bearer {os.environ.get(cfg['auth_env'], '')}"} if cfg.get("auth_env") else None
-        async with create_mcp_http_client(headers=headers) as http, \
-                streamable_http_client(cfg["url"], http_client=http) as streams:
-            async with ClientSession(streams[0], streams[1]) as s:
-                await s.initialize()
-                yield s
+        async with (
+            create_mcp_http_client(headers=headers) as http,
+            streamable_http_client(cfg["url"], http_client=http) as streams,
+            ClientSession(streams[0], streams[1]) as s,
+        ):
+            await s.initialize()
+            yield s
     else:
         from mcp.client.stdio import StdioServerParameters, stdio_client
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from itertools import islice
 
 from . import traces
@@ -22,10 +22,10 @@ def weekly(client, projects: list[str], weeks: int = 4) -> list[dict]:
     convs = traces.recent_conversations(client, projects, hours=weeks * 168, limit=5000,
                                         reader=make_reader(None, HOME / "moments"))
     factory = os.environ.get("KF_FACTORY_PROJECT", "knowledge-factory")
-    since = datetime.now(timezone.utc) - timedelta(weeks=weeks)
+    since = datetime.now(UTC) - timedelta(weeks=weeks)
     try:
         runs = list(islice(client.list_runs(project_name=factory, is_root=True, start_time=since), 5000))
-    except Exception:
+    except Exception:  # noqa: BLE001 - local conversation counts still work if the client fails
         runs = []
     rows: dict[str, dict] = defaultdict(lambda: {"conversations": 0, "with_signals": 0,
                                                  "chat_tokens": 0, "factory_tokens": 0})

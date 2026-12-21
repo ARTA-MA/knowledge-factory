@@ -50,7 +50,8 @@ def claude(prompt: str, system: str = "", model: str = "", cwd: str | None = Non
         cmd += ["--model", model]
     env = {**os.environ, "TRACE_TO_LANGSMITH": "false"}  # the factory's own calls are not chats to learn from
     env.pop("ANTHROPIC_API_KEY", None)
-    done = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, env=env, timeout=timeout, stdin=subprocess.DEVNULL)
+    done = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, env=env, timeout=timeout,
+                          stdin=subprocess.DEVNULL, check=False)
     try:
         out = json.loads(done.stdout)
     except json.JSONDecodeError:
@@ -190,15 +191,12 @@ def serve(state_file: str) -> None:
     `state_file` after every call, for the test step that follows."""
     import asyncio
 
+    from langchain_core.callbacks import UsageMetadataCallbackHandler
     from mcp.server.mcpserver import MCPServer
 
-    from .config import load_org
+    from .config import HOME, load_org
     from .connectors import mcp_tools
     from .curator import make_tools
-
-    from langchain_core.callbacks import UsageMetadataCallbackHandler
-
-    from .config import HOME
     from .models import make_model
     from .reader import make_reader
 

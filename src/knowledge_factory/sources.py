@@ -96,7 +96,7 @@ def render(items: list[Source], root: Path | None = None) -> str:
 def ingest(timeout: int = 1800) -> str:
     """Run `openwiki ingest all`. OpenWiki uses its own model setting."""
     try:
-        done = subprocess.run(["openwiki", "ingest", "all"], capture_output=True, text=True, timeout=timeout)
+        done = subprocess.run(["openwiki", "ingest", "all"], capture_output=True, text=True, timeout=timeout, check=False)
     except FileNotFoundError:
         return "OpenWiki is not installed: npm install -g openwiki"
     except subprocess.TimeoutExpired:

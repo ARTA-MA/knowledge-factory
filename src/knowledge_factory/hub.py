@@ -8,7 +8,11 @@ import re
 from dataclasses import dataclass
 
 from langsmith.schemas import FileEntry
-from langsmith.utils import LangSmithConflictError, LangSmithNotFoundError, parse_hub_identifier
+from langsmith.utils import (
+    LangSmithConflictError,
+    LangSmithNotFoundError,
+    parse_hub_identifier,
+)
 
 PRODUCTION = "production"
 STAGING = "staging"
@@ -89,7 +93,7 @@ class Knowledge:
     def version(self, tag: str) -> str | None:
         try:
             return self.pull(tag).commit
-        except Exception:
+        except Exception:  # noqa: BLE001 - version lookup is best effort across hub providers
             return None
 
 
