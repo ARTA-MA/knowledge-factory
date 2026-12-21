@@ -284,6 +284,7 @@ def test_setup_connects_every_agent_and_keeps_the_config_valid(monkeypatch, tmp_
     assert any("codex mcp add knowledge-factory" in ln for ln in log) and any("opencode.json" in ln for ln in log)
     assert not any(tmp_path.iterdir()) and log[-1] == "Dry run: nothing was changed."
     assert not any(ln.startswith("wrote ") for ln in log)
+    assert any("model claude-code" in ln for ln in log)
 
 
 def test_the_flag_server_speaks_mcp_over_stdio():
@@ -299,3 +300,19 @@ def test_the_flag_server_speaks_mcp_over_stdio():
 
     assert {"flag_knowledge", "recall", "remember", "share_knowledge", "approve_knowledge"} <= set(anyio.run(go))
     assert sync({}, "claude", __import__("pathlib").Path(__import__("tempfile").mkdtemp()))["skills"] == []
+
+
+
+def test_a_curator_stuck_on_a_refused_write_is_stopped_and_the_night_still_finishes(ls, monkeypatch):
+    from knowledge_factory.loop import run
+
+    chat(ls, MAYA, "t-1")
+    bad = {"path": f"{FIN}/skills/x/SKILL.md", "content": "## no header\n", "reason": "r", "evidence": ["t-1"]}
+    calls = [AIMessage("", tool_calls=[{"name": "write_knowledge", "id": f"w{i}", "args": bad}]) for i in range(200)]
+    model = curator().__class__(messages=iter([AIMessage("", tool_calls=[{"name": "review_signals", "args": {}, "id": "1"}]), *calls]))
+    monkeypatch.setenv("KF_APPROVAL", "person")
+    rep = run(model, ORG, Store("acme", ls), client=ls, answer=knows, judge=lambda *a: 1.0, reader=reader)
+    assert "step limit" in rep.reply
+    t = tools(ls)
+    t["review_signals"].invoke({})
+    assert [write(t, bad["path"], bad["content"], ["t-1"])[:10] for _ in range(4)][-1] == "Refused 3 "

@@ -19,6 +19,7 @@ from .hub import FILE, SCOPE, Store, split_path, valid
 PROMPTS = Path(__file__).parent / "prompts"
 REVIEW_PROMPT = "Run the knowledge review."
 MAX_REFUSALS = 3
+STEP_LIMIT = 150
 BUDGET = "The token budget for this review is spent. Stop now and reply with what you changed."
 
 
@@ -198,12 +199,13 @@ def make_tools(store: Store | None = None, client=None, org: Org | None = None,
             return f"{scope} is not a scope. Use org, team:<name> or person:<label>."
         return store.kb(scope).pull().files.get(file, f"{path} does not exist yet.")
 
-    def save(path: str, content: str | None, reason: str, evidence: list[str]) -> str:
+    def save(path: str, content: str | None, reason: str, evidence: list[str], problem: str = "") -> str:
+        """Every write goes through here, so a write refused too often is stopped whatever the reason."""
         if stop():
             return BUDGET
         if state["refused"].get(path, 0) >= MAX_REFUSALS:
             return f"Refused {MAX_REFUSALS} times already in this review. Leave {path} and move on."
-        out = _save(path, content, reason, evidence)
+        out = problem or _save(path, content, reason, evidence)
         if out.startswith("Refused"):
             state["refused"][path] = state["refused"].get(path, 0) + 1
         return out
@@ -251,17 +253,19 @@ def make_tools(store: Store | None = None, client=None, org: Org | None = None,
         (a workflow), `<scope>/skills/<name>/<file>` (code it runs), `<scope>/domain/<topic>.md`
         (domain knowledge) or `<scope>/goals.md`. `reason` is one line. `evidence` lists the ids
         this rests on. Facts and preferences are memory: use remember instead."""
-        if not valid(path):
-            return ("Refused: write <scope>/skills/<name>/SKILL.md, <scope>/skills/<name>/<file>.py|sh|sql, "
-                    "<scope>/domain/<topic>.md or <scope>/goals.md, with scope org, team:<name> or person:<label>. "
-                    "Facts and preferences go to memory with remember.")
         content = clean(content)
-        if path.endswith("/SKILL.md") and not has_skill_header(content):
-            return "Refused: a skill needs a header with name: and description: between --- lines."
-        if "/domain/" in path and not is_domain(content):
-            return ("Refused: a domain starts with '# <Area of work>' and a 'Covers:' line saying what area it is. "
-                    "A single fact is not a domain: add it under '## Facts' in its domain, or remember it.")
-        return save(path, content, reason, evidence)
+        problem = ""
+        if not valid(path):
+            problem = ("Refused: write <scope>/skills/<name>/SKILL.md, <scope>/skills/<name>/<file>.py|sh|sql, "
+                       "<scope>/domain/<topic>.md or <scope>/goals.md, with scope org, team:<name> or person:<label>. "
+                       "Facts and preferences go to memory with remember.")
+        elif path.endswith("/SKILL.md") and not has_skill_header(content):
+            problem = ("Refused: a skill needs a header with name: and description: between --- lines. "
+                       "Start the file exactly like this:\n---\nname: <short-name>\ndescription: <when to use it>\n---")
+        elif "/domain/" in path and not is_domain(content):
+            problem = ("Refused: a domain starts with '# <Area of work>' and a 'Covers:' line saying what area it is. "
+                       "A single fact is not a domain: add it under '## Facts' in its domain, or remember it.")
+        return save(path, content, reason, evidence, problem)
 
     @tool
     def edit_knowledge(path: str, old_text: str, new_text: str, reason: str, evidence: list[str]) -> str:
@@ -372,10 +376,15 @@ async def review(model, org: Org | None = None, store: Store | None = None, clie
     conn = await mcp_tools(org.connectors, lambda name, access: holder["state"]["record"](name, access))
     agent, holder["state"] = make_curator(model, store, client, org, connector_tools=conn, stop=stop,
                                           reader=reader)
-    out = await agent.ainvoke({"messages": [{"role": "user", "content": REVIEW_PROMPT}],
-                               "files": curator_skills()},
-                              config={"recursion_limit": 150, "metadata": {"kind": "curator"},
-                                      "run_name": "knowledge-review", "callbacks": list(callbacks)})
+    from langgraph.errors import GraphRecursionError
+
+    try:
+        out = await agent.ainvoke({"messages": [{"role": "user", "content": REVIEW_PROMPT}],
+                                   "files": curator_skills()},
+                                  config={"recursion_limit": STEP_LIMIT, "metadata": {"kind": "curator"},
+                                          "run_name": "knowledge-review", "callbacks": list(callbacks)})
+    except GraphRecursionError:  # keep what was written so far; the rest of the night still runs
+        return f"Stopped at the step limit ({STEP_LIMIT}) before finishing the review.", holder["state"]
     return out["messages"][-1].content, holder["state"]
 
 
