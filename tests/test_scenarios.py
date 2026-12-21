@@ -318,49 +318,53 @@ def test_a_curator_stuck_on_a_refused_write_is_stopped_and_the_night_still_finis
     assert [write(t, bad["path"], bad["content"], ["t-1"])[:10] for _ in range(4)][-1] == "Refused 3 "
 
 
-@pytest.mark.parametrize(
-    ("quota", "sample_rate", "progress"),
-    [(0, None, "Sent 0 of 3"), (1, None, "Sent 1 of 3"), (1, 0.4, "Processed 2 of 3")],
-)
-def test_import_can_resume_after_the_monthly_trace_limit(monkeypatch, tmp_path, capsys, quota, sample_rate, progress):
+def test_import_can_resume_after_a_langsmith_limit(monkeypatch, tmp_path, capsys):
+    import os
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
     import langsmith
     from langsmith.utils import LangSmithRateLimitError
 
     from knowledge_factory import cli, importer
 
+    now = datetime(2026, 1, 4, tzinfo=timezone.utc).timestamp()
+    monkeypatch.setattr(importer, "time", SimpleNamespace(time=lambda: now))
     monkeypatch.setattr(importer, "ROOT", tmp_path)
     project = tmp_path / "demo"
     project.mkdir()
-    (project / "session.jsonl").write_text("".join(
-        json.dumps({"type": "user", "timestamp": "2026-01-01T10:00:00Z", "message": {"content": text}}) + "\n"
-        for text in ("one", "two", "three")
-    ))
+    for modified_day, turns in [(1, [(3, "one")]), (2, [(3, "two"), (2, "three")])]:
+        path = project / f"part-{modified_day}.jsonl"
+        path.write_text("".join(
+            json.dumps({"type": "user", "sessionId": "demo", "timestamp": f"2026-01-{day:02d}T10:00:00Z",
+                        "message": {"content": text}}) + "\n" for day, text in turns
+        ))
+        modified = datetime(2026, 1, modified_day, tzinfo=timezone.utc).timestamp()
+        os.utime(path, (modified, modified))
     stored = {}
+    limited = True
 
     class Client:
-        tracing_sample_rate = sample_rate
+        tracing_sample_rate = None
 
-        def __init__(self, **kwargs):
-            pass
+        def __init__(self, *, auto_batch_tracing):
+            assert not auto_batch_tracing
 
         def create_run(self, *, id, inputs, **kwargs):
-            if sample_rate is not None and inputs["messages"][0]["content"] == "two":
-                return  # the SDK can skip a sampled-out trace without raising
-            if id not in stored and len(stored) == quota:
-                raise LangSmithRateLimitError("429: Monthly unique traces usage limit exceeded")
-            stored[id] = inputs
+            if limited and len(stored) == 1:
+                raise LangSmithRateLimitError("Hourly event limit exceeded")
+            stored[id] = inputs["messages"][0]["content"]
 
     monkeypatch.setattr(langsmith, "Client", Client)
-    command = ["import", "claude", "--person", "demo", "--send"]
-    assert cli.main(command) != 0
+    command = ["import", "claude", "--person", "demo", "--send", "--days"]
+    assert cli.main([*command, "3"]) == 1
     line, = capsys.readouterr().err.splitlines()
-    assert line.startswith(progress) and "monthly" in line and "missing" in line
-    assert ("sampling" in line) == (sample_rate is not None)
-    assert len(stored) == quota
+    assert "Sent 1 of 3" in line and "Hourly event limit exceeded" in line
+    assert "2026-01-02" in line and "--days" in line and "2026-01-01" in line
+    assert list(stored.values()) == ["one"]
 
-    quota = 3
-    assert cli.main(command) == 0
-    result = "sent 3 traces" if sample_rate is None else "processed 3 messages"
-    assert result in capsys.readouterr().out
-    expected = ["one", "two", "three"] if sample_rate is None else ["one", "three"]
-    assert [inputs["messages"][0]["content"] for inputs in stored.values()] == expected
+    limited = False
+    now += 7 * 86400
+    assert cli.main([*command, "10"]) == 0
+    assert "sent 3 traces" in capsys.readouterr().out
+    assert list(stored.values()) == ["one", "two", "three"]
