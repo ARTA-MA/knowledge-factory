@@ -5,7 +5,7 @@ Each flag is saved as a LangSmith run for the curator to read.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 DESCRIPTION = (
     "Report that the knowledge you were given is missing, wrong or unclear. Use it when you had to "
@@ -18,7 +18,7 @@ DESCRIPTION = (
 
 def record_flag(client, project: str, topic: str, problem: str, suggestion: str = "",
                 agent: str = "", person: str = "") -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     client.create_run(
         id=uuid.uuid4(),
         name="flag_knowledge",

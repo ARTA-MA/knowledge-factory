@@ -52,7 +52,7 @@ def chunks(turns: list[tuple[str, str]], start: int) -> list[tuple[int, str]]:
 
 
 def parse(text: str) -> list[dict]:
-    m = re.search(r"\[.*\]", text, re.S)
+    m = re.search(r"\[.*\]", text, re.DOTALL)
     try:
         items = json.loads(m.group(0)) if m else []
     except json.JSONDecodeError:

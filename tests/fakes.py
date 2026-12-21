@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace as NS
 
 from langsmith.schemas import AgentContext, FileEntry
-from langsmith.utils import LangSmithConflictError, LangSmithNotFoundError, parse_hub_identifier
+from langsmith.utils import (
+    LangSmithConflictError,
+    LangSmithNotFoundError,
+    parse_hub_identifier,
+)
 
 
 class FakeLangSmith:
@@ -80,7 +84,7 @@ class FakeLangSmith:
     def add_run(self, project, inputs, outputs, metadata=None, minutes_ago=10, name="agent"):
         r = NS(id=uuid.uuid4(), trace_id=None, name=name, project=project, inputs=inputs, outputs=outputs,
                extra={"metadata": metadata or {}},
-               start_time=datetime.now(timezone.utc) - timedelta(minutes=minutes_ago))
+               start_time=datetime.now(UTC) - timedelta(minutes=minutes_ago))
         self.runs.append(r)
         return r
 
