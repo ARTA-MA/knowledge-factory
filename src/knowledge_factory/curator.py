@@ -12,7 +12,7 @@ from pathlib import Path
 from langchain_core.tools import tool
 
 from . import checks, sources, traces
-from .config import agent_name, Org, load_org, settings
+from .config import Org, agent_name, load_org, settings
 from .flags import DESCRIPTION as FLAG_DESCRIPTION
 from .hub import FILE, SCOPE, Store, split_path, valid
 
@@ -136,7 +136,7 @@ def make_tools(store: Store | None = None, client=None, org: Org | None = None,
         are ranked by how many they contain. Use read_openwiki on a hit to cite it."""
         if stop():
             return BUDGET
-        conf, items = ow()
+        _, items = ow()
         if not items:
             return sources.render(items)
         hits = sources.search(items, query)
@@ -147,7 +147,7 @@ def make_tools(store: Store | None = None, client=None, org: Org | None = None,
         """Read one OpenWiki file by id. Long files come in parts: pass the offset shown."""
         if stop():
             return BUDGET
-        conf, items = ow()
+        _, items = ow()
         found = next((s for s in items if s.id == source_id.strip()), None)
         if found is None:
             return f"No file {source_id}. Use search_openwiki."

@@ -129,7 +129,7 @@ def cmd_metrics(a) -> int:
 
 
 def cmd_import(a) -> int:
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
 
     from . import importer
 
@@ -140,7 +140,7 @@ def cmd_import(a) -> int:
     files = importer.sessions(a.days, a.folder, agent=a.agent)
     read = importer.codex_turns if a.agent == "codex" else importer.turns
     # --days selects files by mtime. Keep the whole original window so repeated timestamps retain their IDs.
-    since = datetime.fromtimestamp(files[0].stat().st_mtime, timezone.utc).date() if files else None
+    since = datetime.fromtimestamp(files[0].stat().st_mtime, UTC).date() if files else None
     items = [t for f in files for t in read(f)]
     print(f"{len(files)} sessions, {len(items)} messages, {sum(t['tokens'] for t in items)} tokens, "
           f"last {a.days} days; keys, tokens and emails removed.")

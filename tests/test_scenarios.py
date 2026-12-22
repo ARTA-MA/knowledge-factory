@@ -6,16 +6,14 @@ the code that runs in production.
 
 from __future__ import annotations
 
-import asyncio
-import json
 import subprocess
 import sys
 
 import pytest
+from fakes import FakeLangSmith
 from langchain_core.messages import AIMessage
 from pydantic import BaseModel
 
-from fakes import FakeLangSmith
 from knowledge_factory import memory, people, replay, subscription, traces
 from knowledge_factory.config import Org
 from knowledge_factory.curator import make_tools
@@ -319,8 +317,9 @@ def test_a_curator_stuck_on_a_refused_write_is_stopped_and_the_night_still_finis
 
 
 def test_import_can_resume_after_a_langsmith_limit(monkeypatch, tmp_path, capsys):
+    import json
     import os
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
     from types import SimpleNamespace
 
     import langsmith
@@ -328,7 +327,7 @@ def test_import_can_resume_after_a_langsmith_limit(monkeypatch, tmp_path, capsys
 
     from knowledge_factory import cli, importer
 
-    now = datetime(2026, 1, 4, tzinfo=timezone.utc).timestamp()
+    now = datetime(2026, 1, 4, tzinfo=UTC).timestamp()
     monkeypatch.setattr(importer, "time", SimpleNamespace(time=lambda: now))
     monkeypatch.setattr(importer, "ROOT", tmp_path)
     project = tmp_path / "demo"
@@ -339,7 +338,7 @@ def test_import_can_resume_after_a_langsmith_limit(monkeypatch, tmp_path, capsys
             json.dumps({"type": "user", "sessionId": "demo", "timestamp": f"2026-01-{day:02d}T10:00:00Z",
                         "message": {"content": text}}) + "\n" for day, text in turns
         ))
-        modified = datetime(2026, 1, modified_day, tzinfo=timezone.utc).timestamp()
+        modified = datetime(2026, 1, modified_day, tzinfo=UTC).timestamp()
         os.utime(path, (modified, modified))
     stored = {}
     limited = True

@@ -12,9 +12,8 @@ import json
 import os
 import warnings
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from itertools import islice
-
 
 SKIP_KINDS = {"eval", "curator"}
 MAX_TEXT = 600
@@ -165,7 +164,7 @@ def recent_conversations(client, projects: list[str], hours: int = 24, limit: in
     """Root runs from the last `hours` in `projects`, grouped into conversations, oldest first.
     `reader` (reader.make_reader) notes where the agent fell short; without it only thumbs-downs
     and flags count."""
-    since = datetime.now(timezone.utc) - timedelta(hours=hours)
+    since = datetime.now(UTC) - timedelta(hours=hours)
     runs = [r for p in projects for r in _runs(client, p, since, limit)]
     runs = [r for r in runs if _meta(r).get("kind") not in SKIP_KINDS]
     feedback = _feedback(client, [r.id for r in runs])
@@ -219,7 +218,7 @@ def recent_conversations(client, projects: list[str], hours: int = 24, limit: in
 
 def flags(client, project: str, hours: int = 24, limit: int = 300) -> list[dict]:
     """flag_knowledge calls recorded by the MCP server (flags.py)."""
-    since = datetime.now(timezone.utc) - timedelta(hours=hours)
+    since = datetime.now(UTC) - timedelta(hours=hours)
     out = []
     for r in _runs(client, project, since, limit, root=False):
         if r.name == "flag_knowledge":
@@ -234,9 +233,11 @@ def render(convs: list[dict], flag_list: list[dict], hours: int) -> str:
     hot = sorted((c for c in convs if c["signals"]), key=lambda c: -len(c["signals"]))
     if not hot and not flag_list:
         return f"No signals in {len(convs)} conversations from the last {hours} hours. Nothing to learn."
-    parts = [f"{len(convs)} conversations from the last {hours} hours, {len(hot)} with signals, "
-             f"{len(flag_list)} flags, {len({c['person'] for c in convs})} people. "
-             "Open a conversation in full with read_conversation."]
+    parts = [
+        (f"{len(convs)} conversations from the last {hours} hours, {len(hot)} with signals, "
+         f"{len(flag_list)} flags, {len({c['person'] for c in convs})} people. "
+         "Open a conversation in full with read_conversation.")
+    ]
     for c in hot:
         found = [f"- [{m['turn']}] {m['kind']}: {m['wanted']} (\"{m.get('quote', '')}\")" for m in c["moments"]]
         found += [f"- {s}" for s in c["signals"] if s in ("thumbs-down", "flag")]

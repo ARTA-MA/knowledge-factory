@@ -14,7 +14,7 @@ import os
 import re
 import time
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path.home() / ".claude" / "projects"
@@ -25,7 +25,7 @@ SECRETS = re.compile(
     r"|AKIA[0-9A-Z]{16}|xox[abpr]-[A-Za-z0-9-]+|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"
     r"|(?i:(password|passwd|secret|api[_-]?key|token)\s*[:=]\s*\S+))")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
-REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
+REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.DOTALL)
 
 
 def clean(text: str) -> str:
@@ -140,7 +140,7 @@ def oldest_message_date(items: list[dict]) -> date | None:
     for t in items:
         try:
             stamp = datetime.fromisoformat(t["time"])
-            utc = stamp.replace(tzinfo=stamp.tzinfo or timezone.utc).astimezone(timezone.utc)
+            utc = stamp.replace(tzinfo=stamp.tzinfo or UTC).astimezone(UTC)
             dates.append(utc.date())
         except (TypeError, ValueError, OverflowError):
             continue
@@ -153,7 +153,7 @@ def send(client, project: str, person: str, items: list[dict], agent: str = "cla
 
     seen: dict[str, int] = {}
     for sent, t in enumerate(items):
-        start = datetime.fromisoformat(t["time"].replace("Z", "+00:00")) if t["time"] else datetime.now(timezone.utc)
+        start = datetime.fromisoformat(t["time"]) if t["time"] else datetime.now(UTC)
         key = f"{project}/{t['session']}/{t['time']}"
         n = seen[key] = seen.get(key, -1) + 1  # resumed chats write many messages with one timestamp
         try:

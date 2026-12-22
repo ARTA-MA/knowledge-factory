@@ -171,6 +171,6 @@ def stale(files: dict[str, str], today: date | None = None) -> list[str]:
             try:
                 if today - date.fromisoformat(read_proposal(text)["updated"]) > timedelta(days=days):
                     out.append(p)
-            except Exception:
+            except Exception:  # noqa: BLE001 - treat any unreadable proposal as stale
                 out.append(p)
     return out

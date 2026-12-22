@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass, field
 
 from . import checks, replay, sync, traces
 from .config import Org, settings
-from .hub import PENDING, REVIEW, PRODUCTION, STAGING, Snapshot, Store
+from .hub import PENDING, PRODUCTION, REVIEW, STAGING, Snapshot, Store
 
 
 @dataclass
@@ -127,7 +127,7 @@ def run(model, org: Org, store: Store, client=None, judge_model=None, answer=Non
         out = {k: sum(u.get("total_tokens", 0) for u in h.usage_metadata.values()) for k, h in steps.items()}
         return {k: out[k] + other.get(k, 0) for k in out}
 
-    spent = lambda: sum(by_step().values())  # noqa: E731
+    spent = lambda: sum(by_step().values())
     ls = client or store.kb("org").client
     read = sum(c["tokens"] for c in traces.recent_conversations(ls, cfg.trace_projects, cfg.review_hours))
     budget = cfg.token_budget
